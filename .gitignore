@@ -1,0 +1,4 @@
+# Full dumps can hold IMEI and calibration data. Only stock/ output is committed.
+*.bin
+/out/
+__pycache__/

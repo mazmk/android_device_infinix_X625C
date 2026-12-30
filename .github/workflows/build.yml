@@ -1,0 +1,65 @@
+name: Build TWRP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tree
+      - name: Check stock files are imported
+        run: |
+          test -f tree/stock/stock.mk || { echo "::error::Run tools/import_stock_recovery.py on your recovery.bin and commit stock/ first"; exit 1; }
+          python3 tree/tests/test_import.py
+      - name: Prepare machine
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openjdk-8-jdk python2 bc bison \
+            build-essential curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick \
+            lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 \
+            libncurses5-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools xsltproc zip zlib1g-dev
+          sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
+          sudo chmod a+rx /usr/local/bin/repo
+      - name: Download TWRP 9.0 source
+        run: |
+          git config --global user.name builder
+          git config --global user.email builder@localhost
+          git config --global color.ui false
+          mkdir -p "$RUNNER_TEMP/twrp" && cd "$RUNNER_TEMP/twrp"
+          repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_omni.git -b twrp-9.0
+          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
+      - name: Build
+        run: |
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/bin" && ln -s /usr/bin/python2 "$RUNNER_TEMP/bin/python"
+          export PATH="$RUNNER_TEMP/bin:$PATH" LC_ALL=C ALLOW_MISSING_DEPENDENCIES=true
+          cd "$RUNNER_TEMP/twrp"
+          mkdir -p device/infinix/X625C
+          rsync -a --exclude .git --exclude .github --exclude tests "$GITHUB_WORKSPACE/tree/" device/infinix/X625C/
+          source build/envsetup.sh
+          lunch omni_X625C-eng
+          mka -j"$(nproc)" recoveryimage 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Compare with stock header
+        run: |
+          mkdir out && cp "$RUNNER_TEMP/twrp/out/target/product/X625C/recovery.img" out/twrp-X625C-UNTESTED.img
+          python3 tree/tools/check_build.py out/twrp-X625C-UNTESTED.img
+          (cd out && sha256sum *.img > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: twrp-X625C-UNTESTED
+          path: out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
