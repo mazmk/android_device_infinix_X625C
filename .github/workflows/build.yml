@@ -2,6 +2,9 @@ name: Build TWRP
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'tests/**']
 
 permissions:
   contents: read
@@ -14,10 +17,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: tree
-      - name: Check stock files are imported
+      - name: Check stock files
         run: |
-          test -f tree/stock/stock.mk || { echo "::error::Run tools/import_stock_recovery.py on your recovery.bin and commit stock/ first"; exit 1; }
           python3 tree/tests/test_import.py
+          if [ -f tree/stock/stock.mk ]; then
+            echo "HAVE_STOCK=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No stock/ yet: compile check with a dummy kernel, no image is saved"
+            echo "HAVE_STOCK=false" >> "$GITHUB_ENV"
+            python3 -c "import sys; sys.path.insert(0, 'tree/tests'); import test_import as t; open('dummy.bin', 'wb').write(t.image(dtbo=b''))"
+            python3 -I tree/tools/import_stock_recovery.py dummy.bin
+          fi
       - name: Prepare machine
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift
@@ -52,8 +62,10 @@ jobs:
         run: |
           mkdir out && cp "$RUNNER_TEMP/twrp/out/target/product/X625C/recovery.img" out/twrp-X625C-UNTESTED.img
           python3 tree/tools/check_build.py out/twrp-X625C-UNTESTED.img
+          ls -l out
           (cd out && sha256sum *.img > SHA256SUMS)
       - uses: actions/upload-artifact@v4
+        if: env.HAVE_STOCK == 'true'
         with:
           name: twrp-X625C-UNTESTED
           path: out
