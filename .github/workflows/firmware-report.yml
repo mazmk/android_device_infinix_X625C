@@ -17,9 +17,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: V2_190509, url: 'https://www.mediafire.com/file/bvcmnlfmmwayr4a/Infinix_Hot_7_Pro_X625C_MT6757_H576B_V2_190509.zip/file'}
-          - {name: V70_190807, url: 'https://www.mediafire.com/file/gfbe33u93h0fb1q/Infinix_Hot_7_Pro_X625C_MT6757_V70_190807.zip/file'}
-          - {name: V99_191021, url: 'https://www.mediafire.com/file/d2tyal23iz6w8co/Infinix_Hot_7_Pro_X625C_MT6757_V99_191021.zip/file'}
           - {name: V242_190916, url: 'https://drive.google.com/file/d/18RWRPZ6hXZfeDeuovO76TOsWe56Rc512/view'}
     name: ${{ matrix.name }}
     steps:
